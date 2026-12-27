@@ -1,0 +1,31 @@
+keep_vars = true
+name = "vantatrade"
+workers_dev = true
+main = "src/index.ts"
+compatibility_date = "2026-12-01"
+
+[assets]
+directory = "./public"
+binding = "ASSETS"
+run_worker_first = ["/api/*"]
+
+[triggers]
+crons = ["*/5 * * * *"]
+
+# LIVE_TRADING diatur di dashboard Cloudflare (keep_vars menjaganya saat deploy).
+[[durable_objects.bindings]]
+name = "BOT"
+class_name = "TraderBot"
+
+# Riwayat migrasi Durable Object. Jangan diubah bila Worker sudah pernah dideploy.
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["EngineCoordinator"]
+
+[[migrations]]
+tag = "v2"
+new_sqlite_classes = ["TraderBot"]
+deleted_classes = ["EngineCoordinator"]
+
+[observability]
+enabled = true

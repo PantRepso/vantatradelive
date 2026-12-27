@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="id"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>VantaTrade Sniper</title><link rel="icon" href="/favicon.svg">
+<style>
+:root{color-scheme:light dark;--bg:#f6f7f9;--card:#fff;--fg:#16181d;--mute:#667}
+@media(prefers-color-scheme:dark){:root{--bg:#0f1115;--card:#191c22;--fg:#eef;--mute:#99a}}
+body{margin:0 auto;max-width:720px;padding:12px;background:var(--bg);color:var(--fg);font:15px/1.5 system-ui,sans-serif}
+section{background:var(--card);border-radius:12px;padding:14px;margin-bottom:12px;overflow-wrap:anywhere}
+input,button{font:inherit;padding:8px 12px;border-radius:8px}small{color:var(--mute)}pre{white-space:pre-wrap;font:inherit;margin:0}label{display:block;margin:8px 0}
+</style></head><body>
+<h1>VantaTrade Sniper</h1>
+<section id="login"><input id="pw" type="password" placeholder="Kata sandi developer"> <button id="go">Masuk</button></section>
+<div id="app" hidden>
+<section><label><input type="checkbox" id="paper"> Aktifkan PAPER (uang simulasi)</label><label><input type="checkbox" id="live"> Aktifkan LIVE (uang asli)</label><small id="info"></small></section>
+<section><b>Saldo simulasi</b><pre id="bal"></pre><button id="reset">Reset saldo simulasi</button></section>
+<section><b>Posisi terbuka</b><div id="pos"></div></section>
+<section><b>Riwayat profit / loss</b><pre id="hist"></pre></section>
+<section><b>Log</b><pre id="log"></pre></section>
+</div>
+<p id="msg" role="alert"></p>
+<small>MC $2.000–&lt;$5.000 · TP +50% · SL −50% · 10 detik tanpa pembeli lain = jual 100% · $1 per transaksi</small>
+<script src="/app.js"></script></body></html>
