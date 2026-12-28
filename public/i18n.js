@@ -430,6 +430,7 @@ Data direset. Tekan tombol mulai untuk menjalankan bot.|Data reset. Press start 
 Cadangan dipulihkan|Backup restored|备份已恢复|Copia restaurada
 Gangguan sumber data ({1}). Bot memakai sumber cadangan bila ada.|Data source issues ({1}). The bot uses backup sources when available.|数据源故障（{1}）。机器人会使用备用来源。|Problemas en fuentes de datos ({1}). El bot usa fuentes de respaldo.
 Tidak bisa mengambil data: {1} Periksa /api/health?deep=1 untuk diagnosis backend.|Could not fetch data: {1} Check /api/health?deep=1 to diagnose the backend.|无法获取数据：{1} 请访问 /api/health?deep=1 诊断后端。|No se pudieron obtener datos: {1} Revisa /api/health?deep=1.
+Server menjawab tanpa data status.|The server replied without status data.|服务器返回的内容没有状态数据。|El servidor respondió sin datos de estado.
 Server menjawab HTTP {1}|Server replied HTTP {1}|服务器返回 HTTP {1}|El servidor respondió HTTP {1}
 kata sandi salah|wrong password|密码错误|contraseña incorrecta
 Kuota gratis harian Cloudflare (Durable Object) habis.|Cloudflare's free daily quota (Durable Object) is used up.|Cloudflare 每日免费额度（Durable Object）已用完。|Se agotó la cuota diaria gratuita de Cloudflare (Durable Object).

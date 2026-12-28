@@ -81,12 +81,18 @@ export default {
         }
         if (url.searchParams.get("deep") === "1") {
           const durable = await botStub(env).fetch("https://bot/health");
-          const details = await durable.json().catch(() => ({}));
+          const raw = await durable.text();
+          let details: any = null;
+          try { details = JSON.parse(raw); } catch { /* bukan JSON */ }
           // Tanpa kata sandi hanya ringkasan; pesan error dan metrik internal butuh autentikasi.
-          const d = details as any;
-          const shown = (await authorized(req, env.DASHBOARD_PASSWORD)) ? d : { ok: d.ok, failedStep: d.failedStep, quota: d.quota };
-          return Response.json({ ok: durable.ok && d.ok !== false, worker: true, authConfigured: true, botBinding: true, durableObject: shown, requestId }, {
-            status: durable.ok ? 200 : 503, headers: { ...NO_STORE, "x-request-id": requestId },
+          // Jawaban tanpa "ok" bukan dari healthCheck versi ini: laporkan bentuknya (tanpa isi), jangan dianggap sehat.
+          const valid = typeof details?.ok === "boolean";
+          const d = valid ? details : { ok: false, failedStep: "durableResponse", response: {
+            status: durable.status, type: durable.headers.get("content-type"), bytes: raw.length,
+            keys: Object.keys(details ?? {}).slice(0, 8) } };
+          const shown = (await authorized(req, env.DASHBOARD_PASSWORD)) ? d : { ok: d.ok, failedStep: d.failedStep, quota: d.quota, response: d.response };
+          return Response.json({ ok: durable.ok && d.ok, worker: true, authConfigured: true, botBinding: true, durableObject: shown, requestId }, {
+            status: durable.ok && valid ? 200 : 503, headers: { ...NO_STORE, "x-request-id": requestId },
           });
         }
         return Response.json({ ok: true, worker: true, authConfigured: true, botBinding: true,

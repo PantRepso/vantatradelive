@@ -373,6 +373,7 @@ const panicLabel = () => { setText($("panic"), armed.has("panic") ? "Ketuk lagi:
 
 /* ---------- gambar ---------- */
 function render(d) {
+  if (!d?.stats) throw new Error("Server menjawab tanpa data status.");
   data = d; lastRecv = Date.now(); showApp();
   const total = d.equity - d.startUsd, losses = d.stats.n - d.stats.wins;
   setText($("equity"), money(d.equity), "big num " + (total >= 0 ? "up" : "down"));
