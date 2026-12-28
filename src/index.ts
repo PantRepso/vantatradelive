@@ -1,7 +1,13 @@
 import { TraderBot } from "./bot";
+import { isQuotaError, quotaResponse } from "./quota";
 export { TraderBot };
 
-const ROUTES = new Set(["GET /status", "POST /toggle", "POST /close", "POST /reset-paper"]);
+const GET = new Set(["/status", "/history", "/signals", "/export", "/backup", "/push"]);
+const POST = new Set(["/toggle", "/sell", "/reset-sim", "/start", "/watch", "/pause", "/panic", "/close", "/settings", "/restore", "/reset", "/ticket", "/push-on", "/push-off", "/push-test"]);
+// Tamu (tanpa kata sandi): hanya melihat, dan mengatur notifikasi perangkatnya sendiri.
+// Daftar izin, bukan daftar larangan: endpoint baru otomatis tertutup untuk tamu.
+const GUEST = new Set(["GET /status", "GET /history", "GET /signals", "GET /push", "POST /ticket", "POST /push-on", "POST /push-off", "POST /push-test"]);
+const MAX_BODY = 3_000_000;
 const AUTH_WINDOW_MS = 5 * 60_000;
 const AUTH_MAX_FAILURES = 8;
 const authFailures = new Map<string, { count: number; until: number }>;
@@ -64,6 +70,30 @@ export default {
       if (!url.pathname.startsWith("/api/")) return env.ASSETS.fetch(req);
 
       const action = url.pathname.slice(4);
+      // Endpoint diagnostik tidak pernah mengembalikan secret atau nilai konfigurasi sensitif.
+      if (action === "/health" && req.method === "GET") {
+        const configured = typeof env?.DASHBOARD_PASSWORD === "string" && env.DASHBOARD_PASSWORD.length >= 20;
+        const hasBot = !!env?.BOT && typeof env.BOT.get === "function" && typeof env.BOT.idFromName === "function";
+        if (!configured || !hasBot) {
+          return Response.json({ ok: false, worker: true, authConfigured: configured, botBinding: hasBot, requestId }, {
+            status: 503, headers: { ...NO_STORE, "x-request-id": requestId },
+          });
+        }
+        if (url.searchParams.get("deep") === "1") {
+          const durable = await botStub(env).fetch("https://bot/health");
+          const details = await durable.json().catch(() => ({}));
+          // Tanpa kata sandi hanya ringkasan; pesan error dan metrik internal butuh autentikasi.
+          const d = details as any;
+          const shown = (await authorized(req, env.DASHBOARD_PASSWORD)) ? d : { ok: d.ok, failedStep: d.failedStep, quota: d.quota };
+          return Response.json({ ok: durable.ok && d.ok !== false, worker: true, authConfigured: true, botBinding: true, durableObject: shown, requestId }, {
+            status: durable.ok ? 200 : 503, headers: { ...NO_STORE, "x-request-id": requestId },
+          });
+        }
+        return Response.json({ ok: true, worker: true, authConfigured: true, botBinding: true,
+          guestModeAvailable: env?.ALLOW_GUEST_MODE === "true", requestId }, {
+          headers: { ...NO_STORE, "x-request-id": requestId },
+        });
+      }
 
       const secret: string | undefined = env?.DASHBOARD_PASSWORD;
       if (!secret || secret.length < 20) {
@@ -84,15 +114,56 @@ export default {
         return Response.json({ ok: true }, { headers: { ...NO_STORE, "x-request-id": requestId } });
       }
 
-      // Seluruh API khusus pemilik (developer): tidak ada mode tamu.
-      if (authLimited(req)) return tooManyAuth(req, requestId);
-      if (!(await authorized(req, secret))) { noteAuthFailure(req); return fail("kata sandi salah", 401, requestId); }
-      clearAuthFailures(req);
-      if (!ROUTES.has(`${req.method} ${action}`)) return fail("tidak ditemukan", 404, requestId);
-      const res: Response = await botStub(env).fetch(`https://bot${action}${url.search}`, { method: req.method });
-      return new Response(res.body, { status: res.status, headers: { ...NO_STORE, "content-type": "application/json" } });
+      // Aliran live memakai tiket sekali pakai karena browser tidak bisa mengirim header pada WebSocket.
+      if (action === "/stream" && req.method === "GET") {
+        const origin = req.headers.get("origin");
+        if (origin && new URL(origin).host !== url.host) return fail("asal tidak diizinkan", 403, requestId);
+        // Tiket yang bentuknya salah ditolak di sini, tanpa memakai kuota Durable Object.
+        if (!/^[0-9a-f-]{36}$/.test(url.searchParams.get("ticket") ?? "")) return fail("tiket tidak berlaku", 401, requestId);
+        return await botStub(env).fetch(new Request(`https://bot/stream${url.search}`, req));
+      }
+
+      const guest = req.headers.get("authorization") === "Bearer guest";
+      if (guest && env?.ALLOW_GUEST_MODE !== "true") return fail("mode tamu dinonaktifkan oleh pemilik dashboard", 403, requestId);
+      if (!guest) {
+        if (authLimited(req)) return tooManyAuth(req, requestId);
+        if (!(await authorized(req, secret))) {
+          noteAuthFailure(req);
+          return fail("kata sandi salah", 401, requestId);
+        }
+        clearAuthFailures(req);
+      }
+      if (guest && !GUEST.has(`${req.method} ${action}`)) return fail("mode tamu hanya bisa melihat", 403, requestId);
+      if (!((req.method === "GET" && GET.has(action)) || (req.method === "POST" && POST.has(action)))) {
+        return fail("tidak ditemukan", 404, requestId);
+      }
+
+      let body: string | undefined;
+      if (action === "/restore" || action === "/settings" || action.startsWith("/push-")) {
+        const contentLength = Number(req.headers.get("content-length") ?? 0);
+        if (contentLength > MAX_BODY) return fail("file terlalu besar", 413, requestId);
+        body = await req.text();
+        if (body.length > MAX_BODY) return fail("file terlalu besar", 413, requestId);
+      }
+
+      // Alamat dashboard dipakai sebagai identitas pengirim notifikasi (VAPID).
+      // Untuk tamu, parameter disusun di sini saja supaya tidak bisa diisi dari luar.
+      const query = action === "/push-on" ? `?origin=${encodeURIComponent(url.origin)}${guest ? "&guest=1" : ""}` : guest ? "" : url.search;
+      const res: Response = await botStub(env).fetch(`https://bot${action}${query}`, { method: req.method, body });
+      // Kuota habis diteruskan apa adanya agar dashboard menampilkan penyebab dan waktu pulihnya.
+      if (res.status === 503 && ["quota", "recorder"].includes(((await res.clone().json().catch(() => ({}))) as any).code)) return res;
+      if (res.status >= 500) {
+        console.error(`[VantaTrade] Durable Object returned HTTP ${res.status}; request ${requestId}`);
+        return fail(`Layanan dashboard gagal memproses permintaan (HTTP ${res.status}). ID laporan: ${requestId}`, 502, requestId);
+      }
+      const headers = new Headers(res.headers);
+      for (const [key, value] of Object.entries(NO_STORE)) headers.set(key, value);
+      headers.set("x-request-id", requestId);
+      return new Response(res.body, { status: res.status, statusText: res.statusText, headers });
     } catch (error) {
+      // Error penuh dicatat di Worker Logs; browser hanya menerima ID korelasi, bukan stack/secret.
       console.error(`[VantaTrade] request ${requestId} failed`, error);
+      if (isQuotaError(error)) return quotaResponse();
       return fail(`Server mengalami kesalahan internal. ID laporan: ${requestId}`, 500, requestId);
     }
   },

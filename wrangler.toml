@@ -12,7 +12,15 @@ run_worker_first = ["/api/*"]
 [triggers]
 crons = ["*/5 * * * *"]
 
-# LIVE_TRADING diatur di dashboard Cloudflare (keep_vars menjaganya saat deploy).
+# Tombol "Masuk sebagai tamu" (hanya melihat). Ubah ke "false" untuk menutup dashboard dari publik.
+[vars]
+ALLOW_GUEST_MODE = "true"
+# "true" = live (perlu Secret SOLANA_PRIVATE_KEY). Selain itu selalu simulasi.
+
+# Opsional: dipakai untuk ulasan AI. Gratis dalam kuota Workers AI.
+[ai]
+binding = "AI"
+
 [[durable_objects.bindings]]
 name = "BOT"
 class_name = "TraderBot"

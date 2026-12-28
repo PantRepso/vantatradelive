@@ -7,12 +7,13 @@
     "node": ">=22.19.0"
   },
   "scripts": {
+    "build": "npm run typecheck && npm run preflight && wrangler deploy --dry-run",
+    "build:cloudflare": "npm install --no-audit --no-fund && npm run build",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "dev": "wrangler dev",
-    "build": "npm run typecheck && wrangler deploy --dry-run",
-    "build:cloudflare": "npm install --no-audit --no-fund && npm run build",
-    "deploy": "npm test && wrangler deploy"
+    "deploy": "npm run preflight && npm test && wrangler deploy",
+    "preflight": "node scripts/deploy-preflight.mjs"
   },
   "devDependencies": {
     "@types/node": "^24.0.0",

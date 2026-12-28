@@ -1,21 +1,343 @@
 <!doctype html>
-<html lang="id"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>VantaTrade Sniper</title><link rel="icon" href="/favicon.svg">
-<style>
-:root{color-scheme:light dark;--bg:#f6f7f9;--card:#fff;--fg:#16181d;--mute:#667}
-@media(prefers-color-scheme:dark){:root{--bg:#0f1115;--card:#191c22;--fg:#eef;--mute:#99a}}
-body{margin:0 auto;max-width:720px;padding:12px;background:var(--bg);color:var(--fg);font:15px/1.5 system-ui,sans-serif}
-section{background:var(--card);border-radius:12px;padding:14px;margin-bottom:12px;overflow-wrap:anywhere}
-input,button{font:inherit;padding:8px 12px;border-radius:8px}small{color:var(--mute)}pre{white-space:pre-wrap;font:inherit;margin:0}label{display:block;margin:8px 0}
-</style></head><body>
-<h1>VantaTrade Sniper</h1>
-<section id="login"><input id="pw" type="password" placeholder="Kata sandi developer"> <button id="go">Masuk</button></section>
-<div id="app" hidden>
-<section><label><input type="checkbox" id="paper"> Aktifkan PAPER (uang simulasi)</label><label><input type="checkbox" id="live"> Aktifkan LIVE (uang asli)</label><small id="info"></small></section>
-<section><b>Saldo simulasi</b><pre id="bal"></pre><button id="reset">Reset saldo simulasi</button></section>
-<section><b>Posisi terbuka</b><div id="pos"></div></section>
-<section><b>Riwayat profit / loss</b><pre id="hist"></pre></section>
-<section><b>Log</b><pre id="log"></pre></section>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>VantaTrade Brain</title>
+<meta name="description" content="Bot simulasi (paper trading) token Solana. Tidak memakai uang asli.">
+<meta name="robots" content="noindex">
+<meta name="theme-color" content="#f7f8f5">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="stylesheet" href="/style.css">
+<script src="/theme.js"></script>
+<script src="/i18n.js" defer></script>
+<script src="/app.js" defer></script>
+<script src="/docs.js" defer></script>
+</head>
+<body>
+<div class="shell">
+<div class="bar">
+  <span class="lights" aria-hidden="true"><i></i><i></i><i></i></span>
+  <span class="bar-title">VantaTrade · simulasi · log dulu</span>
+  <span class="bar-right">
+    <span id="conn" class="conn" hidden></span>
+    <select id="lang" class="ghost" aria-label="Bahasa" translate="no"><option value="id">Indonesia</option><option value="en">English</option><option value="zh">中文</option><option value="es">Español</option></select>
+    <button id="doc-open" class="ghost" type="button" aria-pressed="false">Dokumen</button>
+    <button id="theme" class="ghost" type="button">Tema</button>
+    <button id="logout" class="ghost" type="button" hidden>Keluar</button>
+  </span>
 </div>
-<p id="msg" role="alert"></p>
-<small>MC $2.000–&lt;$5.000 · TP +50% · SL −50% · 10 detik tanpa pembeli lain = jual 100% · $1 per transaksi</small>
-<script src="/app.js"></script></body></html>
+
+<section id="doc" class="doc" translate="no" hidden></section>
+
+<section id="login" class="login" hidden>
+  <img class="logo-big" src="/favicon.svg" alt="" width="64" height="64">
+  <h1>VantaTrade <em>Brain</em></h1>
+  <p>Bot ini hanya memakai uang simulasi. Masukkan kata sandi yang Anda set di Cloudflare.</p>
+  <form id="login-form">
+    <label for="pw">Kata sandi dashboard</label>
+    <div class="row"><input id="pw" type="password" autocomplete="current-password" required><button class="solid">Masuk</button></div>
+  </form>
+  <p class="or">atau</p>
+  <button id="guest" type="button" class="guest-in" hidden>Masuk sebagai tamu</button>
+  <p class="hint-guest" hidden>Tanpa kata sandi. Hanya bisa melihat dan mengaktifkan notifikasi.</p>
+  <p id="login-msg" class="notice" role="alert" hidden></p>
+</section>
+
+<main id="app" hidden>
+    
+  <header class="head">
+    <button id="power" class="power admin-only" type="button" aria-label="Mulai bot">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path class="i-play" d="M8 5l11 7-11 7z"/><path class="i-pause" d="M7 5h3.5v14H7zM13.5 5H17v14h-3.5z"/></svg>
+    </button>
+    <div class="title">
+      <h1><img class="logo" src="/favicon.svg" alt="" width="22" height="22">VantaTrade <em>Brain</em> <span class="tag violet">v3.1</span></h1>
+      <p class="status"><i class="dot" id="run-dot"></i><span id="run"></span></p>
+      <p><span id="ticker" class="tag amber">menunggu data</span></p>
+      <p class="dim">setiap trade punya alasan</p>
+    </div>
+    <dl class="score">
+      <div><dd id="equity" class="big num">$0.00</dd><dt>saldo</dt></div>
+      <div><dd id="trades" class="big num">0</dd><dt>trade</dt></div>
+      <div><dd id="wins" class="big num up">0</dd><dt>menang</dt></div>
+      <div><dd id="losses" class="big num down">0</dd><dt>kalah</dt></div>
+    </dl>
+  </header>
+
+  <nav class="tabs" role="tablist">
+    <button role="tab" type="button" data-tab="ringkasan" aria-selected="true">Brain</button>
+    <button role="tab" type="button" data-tab="pemindai" aria-selected="false">Pemindai</button>
+    <button role="tab" type="button" data-tab="riwayat" aria-selected="false">Riwayat</button>
+    <button role="tab" type="button" data-tab="analitik" aria-selected="false">Analitik</button>
+    <button role="tab" type="button" data-tab="pengaturan" aria-selected="false">Atur</button>
+  </nav>
+  <p id="msg" class="notice" role="alert" hidden></p>
+
+  <section data-panel="ringkasan" class="brain">
+    <h2>Early Hype Sniper</h2>
+    <p class="note">MC $2.000–&lt;$5.000 · TP +50% · SL −50% · 10 detik tanpa pembeli lain = jual 100% · $1 per transaksi</p>
+    <div class="row admin-only"><label><input type="checkbox" id="sn-paper"> Aktifkan paper (simulasi)</label><label><input type="checkbox" id="sn-live"> Aktifkan live (uang asli)</label></div>
+    <p class="note" id="sn-info"></p>
+    <div class="scroll"><table id="t-snpos" class="stack"><thead><tr><th>Token</th><th>Mode</th><th class="r">MC masuk</th><th class="r">Puncak</th><th>Aksi</th></tr></thead><tbody></tbody></table></div>
+    <div class="controls">
+      <p id="state" class="state"></p>
+      <button id="panic" class="admin-only" type="button">Jual semua</button>
+    </div>
+
+    <div class="flow card">
+      <div class="label"><span>Alur langsung · pindai → cek → ukur → eksekusi → log</span><span id="checked"></span></div>
+      <ul id="tokens" class="tokens"></ul>
+      <svg id="pipe" class="pipe" viewBox="0 0 600 150" role="img" aria-label="Alur cek keamanan, ukuran, dan eksekusi">
+        <path id="path-in" class="wire red" d="M10 20 C 70 20, 80 75, 150 75"/>
+        <path id="path-mid" class="wire violet" d="M150 75 C 250 135, 350 135, 450 75"/>
+        <path id="path-out" class="wire blue" d="M450 75 C 500 45, 540 130, 590 135"/>
+        <g class="dots">
+          <circle class="red" r="4"><animateMotion dur="2.2s" repeatCount="indefinite"><mpath href="#path-in"/></animateMotion></circle>
+          <circle class="red" r="3"><animateMotion dur="2.2s" begin="1.1s" repeatCount="indefinite"><mpath href="#path-in"/></animateMotion></circle>
+          <circle class="violet" r="4"><animateMotion dur="3.4s" repeatCount="indefinite"><mpath href="#path-mid"/></animateMotion></circle>
+          <circle class="violet" r="3"><animateMotion dur="3.4s" begin="1.7s" repeatCount="indefinite"><mpath href="#path-mid"/></animateMotion></circle>
+          <circle class="blue" r="4"><animateMotion dur="2s" repeatCount="indefinite"><mpath href="#path-out"/></animateMotion></circle>
+        </g>
+        <g class="node red"><circle cx="150" cy="75" r="30"/><path d="M150 61l15 26h-30z"/><path class="cut" d="M150 70v8M150 82v.5"/><text x="150" y="120">CEK RUG</text></g>
+        <g class="node amber"><circle cx="450" cy="75" r="30"/><rect x="438" y="63" width="24" height="24" rx="5"/><path class="cut" d="M444 72v6M456 72v6"/><text x="450" y="120">EKSEKUSI</text></g>
+        <text x="300" y="70" class="hint">lolos → ukur → beli</text>
+        <text id="stamp" x="150" y="28" class="stamp"></text>
+      </svg>
+    </div>
+
+    <dl class="counters">
+      <div class="red"><dt>Tersaring</dt><dd id="c-filtered">0</dd><small>token berbahaya</small></div>
+      <div class="violet"><dt>Sizer</dt><dd id="c-size">0% eq</dd><small id="c-size-sub">menunggu</small></div>
+      <div class="orange"><dt>Logger</dt><dd id="c-lines">line #0</dd><small>ada alasannya</small></div>
+      <div class="blue"><dt>Equity</dt><dd id="c-last">—</dd><small>penutupan terakhir</small></div>
+    </dl>
+
+    <div class="positions card">
+      <div class="label"><span>Posisi terbuka</span><span id="open-count"></span></div>
+      <div class="scroll"><table id="t-open" class="stack"><thead><tr>
+        <th>Token</th><th class="r">Untung/rugi</th><th class="r">Harga</th><th class="r">MC masuk / kini</th><th class="r">Penjaga</th><th class="r">Arah turun</th><th class="r">Stop / target</th><th class="r">Lama</th><th></th>
+      </tr></thead><tbody></tbody></table></div>
+      <p class="empty" id="e-open">Belum ada posisi. Tekan tombol bulat di atas untuk menjalankan bot.</p>
+    </div>
+
+    <aside class="agents">
+      <div class="label"><span>Agen</span><span>8 aktif</span></div>
+      <ul id="crew"></ul>
+    </aside>
+
+    <div class="pair">
+      <div class="card trade">
+        <div class="label"><span>Trade · masuk vs keluar</span><span id="tr-state" class="tag teal">ditutup</span></div>
+        <div id="trade-body"></div>
+      </div>
+      <div class="card tail">
+        <div class="label"><span class="teal-text">$ tail -f brain.log</span><span id="tail-count"></span></div>
+        <ul id="tail"></ul>
+      </div>
+    </div>
+
+    <div class="card result">
+      <div class="label"><span>Hasil · awal vs sekarang</span><span id="day-pnl" class="num"></span></div>
+      <div class="versus"><span>AWAL</span><b id="start-usd" class="num"></b></div>
+      <div class="versus"><span>KINI</span><b id="now-usd" class="num"></b></div>
+      <p id="total-pnl" class="num"></p>
+      <figure class="chart"><svg id="chart" role="img" aria-label="Kurva ekuitas simulasi"></svg><figcaption id="chart-note"></figcaption></figure>
+      <p class="dim">Data terakhir: <span id="age" class="num">—</span> · token dipantau: <span id="watching" class="num">0</span></p>
+    </div>
+
+    <div class="card">
+      <div class="label"><span>Log</span><span>→ baca alasannya</span></div>
+      <ul id="log" class="log"></ul>
+      <details id="errors" class="errors" hidden><summary></summary><ul></ul></details>
+    </div>
+  </section>
+
+  <section data-panel="pemindai" hidden>
+    <nav class="subtabs" role="tablist" aria-label="Jenis pemindaian">
+      <button role="tab" type="button" data-scan="baru" aria-selected="true">Koin Baru<b></b></button>
+      <button role="tab" type="button" data-scan="hype" aria-selected="false">Hype<b></b></button>
+      <button role="tab" type="button" data-scan="website" aria-selected="false">Website<b></b></button>
+      <button role="tab" type="button" data-scan="bangkit" aria-selected="false">Kebangkitan<b></b></button>
+      <button role="tab" type="button" data-scan="danger" aria-selected="false">Danger<b></b></button>
+      <button role="tab" type="button" data-scan="centang" aria-selected="false">Centang X<b></b></button>
+      <button role="tab" type="button" data-scan="intel" aria-selected="false">Intel<b></b></button>
+      <button role="tab" type="button" data-scan="borong" aria-selected="false">Borongan<b></b></button>
+    </nav>
+    <div data-view="baru">
+    <div class="section-head">
+      <h2>Koin baru</h2>
+      <label class="check"><input id="only-pass" type="checkbox"> Hanya yang lolos saringan</label>
+    </div>
+    <div class="row admin-only"><input id="ca" type="text" placeholder="Tempel alamat koin (CA)" aria-label="Alamat koin"><button id="ca-add" type="button">Pantau</button></div>
+    <p id="scan-note" class="note"></p>
+    <div class="scroll"><table id="t-scan" class="stack"><thead><tr>
+      <th>Token</th><th class="r">Harga</th><th class="r">5 menit</th><th class="r">Marketcap</th><th class="r">Likuiditas</th><th class="r">Volume 5 mnt</th><th class="r">Beli / jual</th><th class="r">Umur</th><th class="r">Skor</th><th>Status</th>
+    </tr></thead><tbody></tbody></table></div>
+    <p class="empty" id="e-scan">Belum ada data pindai. Pemindai berjalan saat bot aktif.</p>
+    </div>
+    <div data-view="website" hidden>
+    <h2>Proyek: punya website dan akun X</h2>
+    <p class="note">Isi website dinilai otomatis dari teksnya, bukan dicoba. Buka dan periksa sendiri sebelum percaya.</p>
+    <nav class="chips" id="f-web" aria-label="Kelompok isi website"></nav>
+    <div class="scroll"><table id="t-pscan" class="stack"><thead><tr>
+      <th>Token</th><th>Website</th><th>X</th><th>Isi website</th><th class="r">Marketcap</th><th class="r">Likuiditas</th><th>Status</th>
+    </tr></thead><tbody></tbody></table></div>
+    <p class="empty" id="e-pscan">Belum ada token dengan website dan akun X.</p>
+    </div>
+    <div data-view="bangkit" hidden>
+    <h2>Kebangkitan (umur 1 jam sampai 30 hari)</h2>
+    <div class="scroll"><table id="t-bscan"><thead><tr>
+      <th>Token</th><th class="r">Lonjakan vol</th><th class="r">Beli</th><th class="r">1 jam</th><th class="r">Likuiditas</th><th class="r">Umur</th><th>Status</th>
+    </tr></thead><tbody></tbody></table></div>
+    <p class="empty" id="e-bscan">Belum ada token yang dipantau jalur Kebangkitan.</p>
+    </div>
+    <div data-view="borong" hidden>
+      <div class="section-head"><h2>Borongan beli (sinyal bayangan)</h2></div>
+      <p id="b-note" class="dim"></p>
+      <div class="scroll"><table id="t-burst" class="stack"><thead><tr><th>Token</th><th>Pemicu</th><th>Hasil</th><th>Status</th></tr></thead><tbody></tbody></table></div>
+    </div>
+    <div data-view="hype" hidden>
+      <div class="section-head"><h2>Hype Komunitas</h2></div>
+      <p class="dim">Komunitas: CA di website + akun X, beli di bawah 7K, tolak bila pernah 10K. Centang emas: akun menyebut CA, beli di bawah 30K, tolak bila pernah 32K. Batas bisa diubah di Atur.</p>
+      <div class="scroll"><table id="t-hype" class="stack"><thead><tr><th>Token</th><th class="r">MC</th><th class="r">Puncak</th><th>Website / X</th><th>Status</th></tr></thead><tbody></tbody></table></div>
+    </div>
+    <div data-view="intel" hidden>
+      <div class="section-head"><h2>Intelijen tautan</h2></div>
+      <p id="i-note" class="dim"></p>
+      <div class="scroll"><table id="t-intel" class="stack"><thead><tr><th>Token</th><th>Website</th><th>X</th><th>Sosial lain</th><th>Sumber</th><th>Status</th></tr></thead><tbody></tbody></table></div>
+    </div>
+    <div data-view="centang" hidden>
+    <h2>Akun X per jenis centang</h2>
+    <p class="notice">Centang bisa dibeli, dan koin palsu bisa menautkan akun terkenal milik orang lain. Cek apakah akun itu benar menyebut alamat koinnya.</p>
+    <nav class="chips" id="f-centang" aria-label="Jenis centang"></nav>
+    <div data-x="emas"><h3>Emas / abu-abu (organisasi, pemerintah)</h3><div class="scroll"><table id="t-xgold"><thead><tr><th>Token</th><th>Akun X</th><th class="r">Pengikut</th><th class="r">Marketcap</th></tr></thead><tbody></tbody></table></div><p class="empty" id="e-xgold">Belum ada akun di kelompok ini.</p></div>
+    <div data-x="biru" hidden><h3>Biru (individu)</h3><div class="scroll"><table id="t-xblue"><thead><tr><th>Token</th><th>Akun X</th><th class="r">Pengikut</th><th class="r">Marketcap</th></tr></thead><tbody></tbody></table></div><p class="empty" id="e-xblue">Belum ada akun di kelompok ini.</p></div>
+    <div data-x="tanpa" hidden><h3>Tanpa centang</h3><div class="scroll"><table id="t-xnone"><thead><tr><th>Token</th><th>Akun X</th><th class="r">Pengikut</th><th class="r">Marketcap</th></tr></thead><tbody></tbody></table></div><p class="empty" id="e-xnone">Belum ada akun di kelompok ini.</p></div>
+    </div>
+    <div data-view="danger" hidden>
+    <h2>Danger: ramai tetapi gagal cek keamanan</h2>
+    <p class="notice">Risiko rug sangat tinggi. Bot tidak membeli koin di daftar ini.</p>
+    <p id="d-note" class="note"></p>
+    <nav class="chips" id="f-danger" aria-label="Kelompok bahaya"></nav>
+    <div class="scroll"><table id="t-dscan" class="stack"><thead><tr>
+      <th>Token</th><th class="r">Sejak ditandai</th><th class="r">MC kini</th><th class="r">MC saat ditandai</th><th class="r">Likuiditas</th><th class="r">Dev / 10 teratas</th><th class="r">Ditandai</th><th>Alasan</th>
+    </tr></thead><tbody></tbody></table></div>
+    <p class="empty" id="e-dscan">Belum ada koin yang ditandai.</p>
+    </div>
+  </section>
+
+  <section data-panel="riwayat" hidden>
+    <div class="section-head"><h2>Riwayat simulasi dan live sniper</h2><button id="sn-reset" class="admin-only" type="button">Reset saldo simulasi</button></div>
+    <p class="note" id="sn-total"></p>
+    <div class="scroll"><table id="t-sn" class="stack"><thead><tr><th>Token</th><th>Mode</th><th class="r">Hasil</th><th class="r">PnL</th><th>Alasan keluar</th><th class="r">Waktu</th></tr></thead><tbody></tbody></table></div>
+    <div class="section-head"><h2>Riwayat trade</h2><button id="csv-trades" type="button">Unduh CSV</button></div>
+    <p class="note">Ketuk baris untuk melihat detail. Menampilkan hingga 300 trade terakhir. Riwayat sebelum 2.6.1 ditandai tidak terverifikasi karena sumber lama dapat mencampur Market Cap dan FDV.</p>
+    <div class="scroll"><table id="t-closed" class="stack click"><thead><tr>
+      <th>Token</th><th class="r">Hasil</th><th class="r">PnL</th><th class="r">MC masuk (USD)</th><th class="r">MC keluar (USD)</th><th>Alasan keluar</th><th class="r">Waktu</th>
+    </tr></thead><tbody></tbody></table></div>
+    <p class="empty" id="e-closed">Belum ada trade selesai.</p>
+  </section>
+
+  <section data-panel="analitik" hidden>
+    <h2>Performa</h2>
+    <dl id="metrics" class="strip"></dl>
+    <h2>AI Trade Post-Mortem</h2>
+    <p id="learning-note" class="note">Analisis trade akan muncul setelah posisi baru ditutup.</p>
+    <dl id="learning-metrics" class="strip"></dl>
+    <div class="scroll"><table id="t-patterns"><thead><tr><th>Pola yang terdeteksi</th><th class="r">Frekuensi</th><th class="r">Trade rugi</th><th class="r">Rata-rata hasil</th><th>Keyakinan</th></tr></thead><tbody></tbody></table></div>
+    <p class="empty" id="e-patterns">Belum ada pola yang dapat diringkas. Riwayat lama tetap tersimpan, tetapi analisis detail berlaku untuk trade yang ditutup setelah pembaruan.</p>
+    <h2>Kebangkitan: sinyal bayangan</h2>
+    <p id="b-note" class="note"></p>
+    <div class="scroll"><table id="t-signals"><thead><tr><th>Token</th><th class="r">Hasil bersih</th><th>Keterangan</th><th class="r">Waktu</th></tr></thead><tbody></tbody></table></div>
+    <p class="empty" id="e-signals">Belum ada sinyal.</p>
+    <div class="row"><button id="csv-signals" type="button">Unduh sinyal bayangan</button></div>
+    <h2>Masuk Awal: sinyal bayangan</h2>
+    <p id="a-note" class="note"></p>
+    <div class="scroll"><table id="t-early"><thead><tr><th>Token</th><th>Cara</th><th class="r">Hasil bersih</th><th>Keluar karena</th></tr></thead><tbody></tbody></table></div>
+    <h2>Proyek: sinyal bayangan</h2>
+    <p id="p-note" class="note"></p>
+    <div class="scroll"><table id="t-psignals" class="stack"><thead><tr><th>Token</th><th class="r">Hasil bersih</th><th class="r">Puncak</th><th>Keterangan</th><th>Website</th><th class="r">Waktu</th></tr></thead><tbody></tbody></table></div>
+    <p class="empty" id="e-psignals">Belum ada sinyal proyek.</p>
+    <h2>Win rate per jalur dan sumber temuan</h2>
+    <div class="scroll"><table id="t-sources"><thead><tr><th>Jalur · sumber</th><th class="r">Sampel</th><th class="r">Menang</th><th class="r">Rata-rata bersih</th></tr></thead><tbody></tbody></table></div>
+    <p class="empty" id="e-sources">Belum ada trade atau sinyal selesai.</p>
+    <h2>Corong penolakan</h2>
+    <p class="note">Jumlah token gugur per saringan pada pindaian terakhir.</p>
+    <div class="scroll"><table id="t-funnel"><thead><tr><th>Saringan</th><th class="r">Koin Baru</th><th class="r">Kebangkitan</th></tr></thead><tbody></tbody></table></div>
+    <p class="empty" id="e-funnel">Belum ada pindaian.</p>
+    <h2>Status sumber data</h2>
+    <div class="scroll"><table id="t-health"><thead><tr><th>Sumber</th><th>Status</th><th class="r">Sukses terakhir</th></tr></thead><tbody></tbody></table></div>
+    <p class="empty" id="e-health">Belum ada permintaan sejak server terakhir aktif.</p>
+    <h2>Penjaga profit: mana yang paling berguna</h2>
+    <p class="note">Setiap posisi disimulasikan dengan semua mode sekaligus, dan baru dihitung setelah semuanya selesai, jadi sampelnya sama. Baris "Mati" adalah perilaku tanpa penjaga.</p>
+    <div class="scroll"><table id="t-guards"><thead><tr><th>Mode</th><th class="r">Sampel</th><th class="r">Menang</th><th class="r">Rata-rata bersih</th></tr></thead><tbody></tbody></table></div>
+    <h2>Radar pelemahan (AI)</h2>
+    <p id="radar-note" class="note"></p>
+    <ul id="radar" class="bars"></ul>
+    <h2>Kesiapan sebelum uang asli</h2>
+    <p id="ready-title" class="ready"></p>
+    <ul id="checks" class="checks"></ul>
+    <p class="note">Ini hanya syarat minimum dari hasil simulasi, bukan jaminan untung.</p>
+    <h2>Balapan profil TP/SL</h2>
+    <div class="scroll"><table id="t-exits"><thead><tr><th>Profil</th><th class="r">Sampel</th><th class="r">Menang</th><th class="r">Rata-rata bersih</th></tr></thead><tbody></tbody></table></div>
+    <h2>Bobot agen penilai</h2>
+    <p class="note">Berubah sendiri dari hasil trade. Batang ke kanan mendukung beli, ke kiri menahan.</p>
+    <ul id="agents" class="bars"></ul>
+    <h2>Model dan data latih</h2>
+    <p id="model" class="note"></p>
+    <h2>Ulasan AI</h2>
+    <p id="review" class="review"></p>
+  </section>
+
+  <section data-panel="pengaturan" hidden>
+    <h2>Notifikasi open dan close</h2>
+    <p class="note" id="push-state">Memeriksa dukungan browser…</p>
+    <div class="row">
+      <button id="push-on" type="button" class="solid" hidden>Aktifkan notifikasi</button>
+      <button id="push-test" type="button" hidden>Kirim tes</button>
+      <button id="push-off" type="button" hidden>Matikan</button>
+    </div>
+    <p class="note guest-only">Anda masuk sebagai tamu. Yang bisa diatur hanya notifikasi di perangkat ini.</p>
+    <div class="admin-only">
+    <h2>Risiko, penjaga, dan saringan</h2>
+    <p class="note">Perubahan berlaku untuk entry berikutnya. Posisi yang sudah terbuka tetap memakai ukuran dan penjaga lamanya.</p>
+    <form id="settings" class="form"></form>
+    <div class="row"><button id="save" class="solid" form="settings">Simpan pengaturan</button></div>
+    <h2>Data dan cadangan</h2>
+    <div class="row">
+      <button id="csv-samples" type="button">Unduh data latih</button>
+      <button id="backup" type="button">Unduh cadangan</button>
+      <label class="button">Pulihkan cadangan<input id="restore" type="file" accept=".json" hidden></label>
+    </div>
+    <p class="note">Jeda bot dan tutup semua posisi sebelum memulihkan cadangan.</p>
+    <div class="row"><button id="reset" type="button">Reset data</button></div>
+    </div>
+  </section>
+</main>
+</div>
+
+<dialog id="detail">
+  <div class="section-head"><h2 id="d-title"></h2><button id="d-close" type="button">Tutup</button></div>
+  <dl id="d-body" class="detail"></dl>
+  <h3>AI Trade Post-Mortem</h3>
+  <p id="d-postmortem-summary" class="note"></p>
+  <ul id="d-postmortem" class="checks"></ul>
+  <p class="ca" id="d-ca"></p>
+  <div class="row">
+    <button id="d-copy" type="button">Salin alamat</button>
+    <a id="d-pump" class="button" target="_blank" rel="noopener noreferrer">pump.fun</a>
+    <a id="d-dex" class="button" target="_blank" rel="noopener noreferrer">DexScreener</a>
+  </div>
+</dialog>
+<dialog id="reset-dialog">
+  <h2>Reset semua data?</h2>
+  <p>Modal kembali ke $1.000. Posisi terbuka, riwayat trade, equity, sinyal bayangan, sampel, dan seluruh hasil belajar AI kedua jalur dihapus permanen. Bot akan dijeda. Pengaturan dan notifikasi tetap ada.</p>
+  <p class="note">Unduh cadangan dulu bila masih ingin menyimpan data lama.</p>
+  <div class="row"><button id="reset-no" type="button">Batal</button><button id="reset-yes" type="button" class="solid">Ya, reset</button></div>
+</dialog>
+<div id="toast" class="toast" role="status" hidden></div>
+</body>
+</html>

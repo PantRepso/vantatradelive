@@ -1,5 +1,5 @@
 // Dompet khusus bot. Kunci hanya ada di Cloudflare Secret, tidak pernah dikirim ke browser.
-import { base58Encode } from "./chain";
+import { base58Encode } from "./early";
 
 const A = "123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz";
 function decode58(s: string) {

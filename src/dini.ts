@@ -1,5 +1,5 @@
 // Jalur "Kurva Dini": satu posisi, koin pump.fun yang baru lahir, MC $2.000-$5.000.
-import { readCurves, type Birth, type Curve } from "./chain";
+import { readCurves, type Birth, type Curve } from "./early";
 import { rpc, send, txDelta, tokenBalance, status, walletAddress } from "./wallet";
 
 // Biaya per sisi (pump.fun + PumpPortal, perkiraan), biaya jaringan, sewa akun token, cadangan saldo.
@@ -137,7 +137,7 @@ export async function diniTick(d: Dini, births: Birth[], x: Ctx) {
   if (!pick) return;
   const { b, c, mc } = pick, amount = DINI.usd / usd;
   let live = x.live, why = live ? "configured_live" : "paper";
-  if (!live && !x.paperOk) return void x.errors.push("saldo simulasi kurang dari $1, reset saldo paper");
+  if (!live && !x.paperOk) return void x.errors.push("saldo simulasi kurang dari $1, reset saldo simulasi");
   if (live) {
     try {
       const balance = (await rpc(x.env, "getBalance", [walletAddress(x.env)])).value / 1e9;
