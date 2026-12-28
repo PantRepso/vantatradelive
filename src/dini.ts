@@ -128,6 +128,7 @@ export async function diniTick(d: Dini, births: Birth[], x: Ctx) {
   let pick: { b: Birth; c: Curve; mc: number } | undefined;
   for (const b of [...d.watch].reverse()) {
     const c = curves.get(b.curve);
+    if (c?.mayhem) { d.bought.unshift(b.mint); d.watch = d.watch.filter((w) => w !== b); continue; } // Mayhem: tidak pernah dibeli
     if (!c || !c.supply || c.vsol < 25) continue; // data tidak sahih: tunggu
     const mc = c.price * c.supply * usd, state = c.complete ? "lewat" : entryState(mc);
     if (state === "lewat") { d.bought.unshift(b.mint); d.watch = d.watch.filter((w) => w !== b); }

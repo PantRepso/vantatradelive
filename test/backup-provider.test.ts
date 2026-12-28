@@ -8,7 +8,9 @@ const good = { mintable: off, freezable: off, closable: off, balance_mutable_aut
   transfer_hook: [], transfer_fee: {}, dex: [{ id: "POOL", burn_percent: 100 }] };
 function mock(goplus: unknown) {
   resetFeeds({ pacing: false }); resetSafety();
-  vi.stubGlobal("fetch", async (u: string) => {
+  vi.stubGlobal("fetch", async (u: string, init?: any) => {
+    // Koin uji bukan koin pump.fun: akun bonding curve tidak ada.
+    if (String(init?.body).includes("getMultipleAccounts")) return Response.json({ result: { value: [null] } });
     if (String(u).includes("rugcheck")) return new Response("", { status: 500 });
     if (String(u).includes("gopluslabs")) return Response.json({ code: 1, result: { [MINT]: goplus } });
     return Response.json({ result: { value: { owner: "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA",

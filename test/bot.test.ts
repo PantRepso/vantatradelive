@@ -20,7 +20,7 @@ const MINT2 = "DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263";
 /** API tiruan. `world` bisa diubah di tengah tes. */
 function mockApis(world: { price: number; mints?: string[]; danger?: string[]; dexDown?: boolean; buys?: number; chg?: number }) {
   const calls: string[] = [];
-  const fake = async (u: string) => {
+  const fake = async (u: string, init?: any) => {
     calls.push(u);
     const mints = world.mints ?? [MINT];
     if (u.includes("tokens/multi")) return Response.json({ data: [{ attributes: { address: MINT, symbol: "TES", price_usd: String(world.price), fdv_usd: "100000" },
@@ -37,6 +37,7 @@ function mockApis(world: { price: number; mints?: string[]; danger?: string[]; d
     }
     if (u.includes("search?query=")) return Response.json(u.split("query=")[1].split(",").map((id) => ({ id, usdPrice: world.price, mcap: 200000, liquidity: 50000, decimals: 6, holderCount: 500, audit: { mintAuthorityDisabled: true, freezeAuthorityDisabled: true, topHoldersPercentage: 15 } })));
     if (u.includes("swap/v1/quote")) return Response.json({ inputMint: new URL(u).searchParams.get("inputMint"), outputMint: "So11111111111111111111111111111111111111112", inAmount: "1000000", outAmount: "1000000", priceImpactPct: "0.01", routePlan: [{}] });
+    if (u.includes("solana") && String(init?.body).includes("getMultipleAccounts")) return Response.json({ result: { value: [null] } });
     if (u.includes("solana")) return Response.json({ result: { value: { owner: "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA", data: { parsed: { info: { isInitialized: true, decimals: 6, mintAuthority: null, freezeAuthority: null } } } } } });
     return Response.json([]);
   };
@@ -396,7 +397,7 @@ describe("regresi audit", () => {
     const s = fresh();
     await tick(s, open);
     const liq = s.open[0].liq;
-    globalThis.fetch = (async (u: string) => Response.json(u.includes("tokens/v1")
+    globalThis.fetch = (async (u: string, init?: any) => Response.json(u.includes("tokens/v1")
       ? [{ baseToken: { address: MINT, symbol: "TES" }, priceUsd: "0.001", dexId: "meteora" }] : [])) as any;
     await tick(s, open, { fast: true });
     expect(s.open).toHaveLength(1);
@@ -505,7 +506,7 @@ describe("penjaga profit", () => {
 describe("token tidak ikut di jawaban DexScreener", () => {
   const T0 = 1_800_000_000_000;
   async function run(gecko: "hidup" | "tidak ada" | "gagal") {
-    globalThis.fetch = (async (u: string) => {
+    globalThis.fetch = (async (u: string, init?: any) => {
       if (u.includes("tokens/multi")) {
         if (gecko === "gagal") return new Response("", { status: 500 });
         return Response.json(gecko === "tidak ada" ? { data: [] } : { data: [{ attributes: { address: MINT, symbol: "TES", price_usd: "0.0011", fdv_usd: "100000" }, relationships: { top_pools: { data: [{ id: "p" }] } } }], included: [{ id: "p", attributes: { reserve_in_usd: "40000" } }] });

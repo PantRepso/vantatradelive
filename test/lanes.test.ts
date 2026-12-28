@@ -29,7 +29,7 @@ const calm = (): World => ({ price: 0.001, vol5: 5_000, vol1h: 60_000, ageH: 48,
 
 function mock(w: World) {
   const calls: string[] = [];
-  globalThis.fetch = (async (u: string) => {
+  globalThis.fetch = (async (u: string, init?: any) => {
     calls.push(u);
     if (u.includes("/trades")) {
       if (w.tradesDown) return new Response("", { status: 500 });
@@ -43,6 +43,7 @@ function mock(w: World) {
     if (u.includes("swap/v1/quote")) return Response.json({ inputMint: MINT, outputMint: "So11111111111111111111111111111111111111112", inAmount: "1000000", outAmount: "1000000", priceImpactPct: "0.01", routePlan: [{ swapInfo: { ammKey: "pool" }, percent: 100 }] });
     if (u.includes("swap/v2/order")) return Response.json({ inputMint: MINT, outputMint: "So11111111111111111111111111111111111111112", inAmount: "1000000", outAmount: "1000000", priceImpact: 1, routePlan: [{ swapInfo: { ammKey: "pool" }, percent: 100 }] });
     if (u.includes("geckoterminal")) return Response.json({ data: [] });
+    if (u.includes("solana") && String(init?.body).includes("getMultipleAccounts")) return Response.json({ result: { value: [null] } });
     if (u.includes("solana")) return Response.json({ result: { value: { owner: "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA", data: { parsed: { info: { isInitialized: true, decimals: 6, mintAuthority: null, freezeAuthority: null, extensions: [] } } } } } });
     return Response.json([]);
   }) as any;
@@ -308,7 +309,7 @@ describe("migrasi dan gudang sampel dua jalur", () => {
     const { db, sql } = sqlite();
     initRecorder(sql);
     const tokens = [["Baru1111111111111111111111111111111111111", 1], ["Baru2222222222222222222222222222222222222", 1], ["Lama1111111111111111111111111111111111111", 48], ["Lama2222222222222222222222222222222222222", 48]] as const;
-    globalThis.fetch = (async (u: string) => Response.json(u.includes("tokens/v1") ? tokens.map(([m, h]) => ({ baseToken: { address: m, symbol: "T" }, priceUsd: "1", liquidity: { usd: 50_000 }, marketCap: 2e5, txns: { m5: { buys: 40, sells: 30 } }, volume: { m5: 5000, h1: 60_000 }, pairCreatedAt: Date.now() - h * HOUR })) : u.includes("geckoterminal") ? { data: [] } : [])) as any;
+    globalThis.fetch = (async (u: string, init?: any) => Response.json(u.includes("tokens/v1") ? tokens.map(([m, h]) => ({ baseToken: { address: m, symbol: "T" }, priceUsd: "1", liquidity: { usd: 50_000 }, marketCap: 2e5, txns: { m5: { buys: 40, sells: 30 } }, volume: { m5: 5000, h1: 60_000 }, pairCreatedAt: Date.now() - h * HOUR })) : u.includes("geckoterminal") ? { data: [] } : [])) as any;
     const s = fresh();
     s.watch = { [tokens[0][0]]: T0, [tokens[1][0]]: T0 };
     s.bwatch = { [tokens[2][0]]: T0, [tokens[3][0]]: T0 };

@@ -430,6 +430,8 @@ Data direset. Tekan tombol mulai untuk menjalankan bot.|Data reset. Press start 
 Cadangan dipulihkan|Backup restored|备份已恢复|Copia restaurada
 Gangguan sumber data ({1}). Bot memakai sumber cadangan bila ada.|Data source issues ({1}). The bot uses backup sources when available.|数据源故障（{1}）。机器人会使用备用来源。|Problemas en fuentes de datos ({1}). El bot usa fuentes de respaldo.
 Tidak bisa mengambil data: {1} Periksa /api/health?deep=1 untuk diagnosis backend.|Could not fetch data: {1} Check /api/health?deep=1 to diagnose the backend.|无法获取数据：{1} 请访问 /api/health?deep=1 诊断后端。|No se pudieron obtener datos: {1} Revisa /api/health?deep=1.
+koin Mayhem Mode pump.fun (diblokir)|pump.fun Mayhem Mode coin (blocked)|pump.fun Mayhem 模式代币（已屏蔽）|moneda Mayhem Mode de pump.fun (bloqueada)
+status Mayhem belum bisa dipastikan|Mayhem status could not be verified yet|暂时无法确认 Mayhem 状态|todavía no se pudo verificar el estado Mayhem
 Server menjawab tanpa data status.|The server replied without status data.|服务器返回的内容没有状态数据。|El servidor respondió sin datos de estado.
 Server menjawab HTTP {1}|Server replied HTTP {1}|服务器返回 HTTP {1}|El servidor respondió HTTP {1}
 kata sandi salah|wrong password|密码错误|contraseña incorrecta

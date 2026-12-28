@@ -8,7 +8,9 @@ const market = { mint: MINT, dex: "pumpswap", price: 0.001 } as any;
 const token = { id: MINT, decimals: 6, holderCount: 500, audit: { mintAuthorityDisabled: true, freezeAuthorityDisabled: true, topHoldersPercentage: 15 } };
 
 function world(o: { rugDown?: boolean; token?: any; impact?: string; noRoute?: boolean; ext?: string; badQuote?: boolean; owner?: string; noLpLock?: boolean; noExtensions?: boolean; decimals?: number } = {}) {
-  globalThis.fetch = (async (u: string) => {
+  globalThis.fetch = (async (u: string, init?: any) => {
+    // Koin uji bukan koin pump.fun: akun bonding curve tidak ada.
+    if (String(init?.body).includes("getMultipleAccounts")) return Response.json({ result: { value: [null] } });
     if (u.includes("rugcheck")) return o.rugDown ? new Response("", { status: 500 }) : Response.json({ risks: [], score_normalised: 5, ...(o.noLpLock ? {} : { lpLockedPct: 100 }) });
     if (u.includes("search?query=")) return Response.json(o.token === null ? [] : [o.token ?? token]);
     if (u.includes("swap/v2/order")) return o.noRoute ? new Response("", { status: 400 }) : Response.json({

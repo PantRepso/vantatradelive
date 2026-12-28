@@ -1,6 +1,7 @@
 // Pemeriksaan keamanan sebelum beli. Gagal diperiksa = tidak dibeli (fail closed).
 import type { Market } from "./brain";
 import { getJson, jupiter } from "./feeds";
+import { isMayhem } from "./early";
 
 export type Verdict = { ok: true; risk: number } | { ok: false; why: string; ttlMin: number };
 const passed = new Map<string, { until: number; risk: number; size: number; price: number; liq: number }>();
@@ -175,6 +176,13 @@ async function sellRoute(m: Market, decimals: unknown, size: number, env: any, e
   }
 }
 
+/** Koin Mayhem Mode pump.fun tidak pernah dibeli, di jalur mana pun. */
+async function mayhemBlock(mint: string, env: any, errors: string[]): Promise<Verdict | null> {
+  const m = await isMayhem(mint, env, errors);
+  if (m === false) return null;
+  return m ? { ok: false, why: "koin Mayhem Mode pump.fun (diblokir)", ttlMin: 1440 } : { ok: false, why: "status Mayhem belum bisa dipastikan", ttlMin: 1 };
+}
+
 export function cached(mint: string): number | undefined {
   const c = passed.get(mint);
   return c && c.until > Date.now() ? c.risk : undefined;
@@ -185,6 +193,8 @@ export function cached(mint: string): number | undefined {
  * Kurva pump.fun cukup dibaca on-chain (mint/freeze authority, ekstensi); pool lain juga wajib lolos RugCheck.
  */
 export async function quickCheck(m: Market, env: any, errors: string[]): Promise<Verdict> {
+  const mayhem = await mayhemBlock(m.mint, env, errors);
+  if (mayhem) return mayhem;
   if (m.dex !== "pumpfun") { const r = await rugcheck(m, env, errors); if (!r.ok) return r; }
   return onchain(m.mint, m.dex === "pumpfun" ? 6 : undefined, env, errors);
 }
@@ -194,6 +204,8 @@ export async function checkToken(m: Market, env: any, errors: string[], size = 1
   // Cache hanya untuk snapshot yang sama, jumlah simulasi sama, dan umur sangat pendek.
   if (prior && prior.until > Date.now() && prior.size === size && prior.price === m.price && prior.liq === m.liq)
     return { ok: true, risk: prior.risk };
+  const mayhem = await mayhemBlock(m.mint, env, errors);
+  if (mayhem) return mayhem;
   const v = await rugcheck(m, env, errors);
   if (!v.ok) return v;
   await prefetchAudits([m.mint], env, errors);

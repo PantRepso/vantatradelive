@@ -79,7 +79,7 @@ const watch = new Map<string, Birth & { top: number; got: Set<Variant> }>();
 const devs = new Set<string>();
 export const resetEarly = () => { watch.clear(); devs.clear(); };
 
-export interface Curve { price: number; vsol: number; complete: boolean; supply?: number }
+export interface Curve { price: number; vsol: number; complete: boolean; supply?: number; mayhem?: boolean }
 export function parseCurve(base64: string): Curve | null {
   try {
     const b = Uint8Array.from(atob(base64), (c) => c.charCodeAt(0));
@@ -89,7 +89,7 @@ export function parseCurve(base64: string): Curve | null {
     const vtok = Number(d.getBigUint64(8, true)) / 1e6, vsol = Number(d.getBigUint64(16, true)) / 1e9;
     const price = vsol / vtok, supply = Number(d.getBigUint64(40, true)) / 1e6;
     return vtok > 0 && vsol > 0 && Number.isFinite(price) && price > 0
-      ? { price, vsol, complete: b[48] === 1, ...(supply > 0 ? { supply } : {}) } : null;
+      ? { price, vsol, complete: b[48] === 1, ...(supply > 0 ? { supply } : {}), ...(b[81] === 1 ? { mayhem: true } : {}) } : null;
   } catch { return null; }
 }
 
@@ -120,6 +120,45 @@ export async function readCurves(keys: string[], mintByCurve: Map<string, string
     } catch { errors.push("masuk awal: RPC gagal"); }
   }
   return new Map<string, Curve | null>();
+}
+
+const mayhemCache = new Map<string, boolean>(); // penandanya permanen sejak koin dibuat
+export const resetMayhem = () => mayhemCache.clear();
+
+/** Mayhem Mode pump.fun, dibaca dari akun bonding curve. null = tidak bisa dipastikan (jangan beli). */
+export async function isMayhem(mint: string, env: any, errors: string[]): Promise<boolean | null> {
+  const known = mayhemCache.get(mint);
+  if (known !== undefined) return known;
+  const curve = await deriveBondingCurveAddress(mint);
+  if (!curve) return null;
+  const rpcs = [env?.SOLANA_RPC_URL, env?.HELIUS_API_KEY && `https://mainnet.helius-rpc.com/?api-key=${env.HELIUS_API_KEY}`,
+    "https://api.mainnet-beta.solana.com"].filter((v): v is string => typeof v === "string" && !!v);
+  for (const url of rpcs) {
+    try {
+      const d = await getJson(url, { method: "POST", headers: { "content-type": "application/json" },
+        body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "getMultipleAccounts", params: [[curve], { encoding: "base64", commitment: "processed" }] }) }, { attempts: 1 });
+      if (!Array.isArray(d.result?.value)) continue;
+      const account = d.result.value[0];
+      // Tidak ada akun kurva: bukan koin pump.fun. Koin berakhiran "pump" wajib punya, jadi jangan disimpulkan.
+      if (account === null) return mint.endsWith("pump") ? null : false;
+      if (account?.owner !== PUMP_FUN_PROGRAM || !parseBytes(account.data?.[0])) return null;
+      const mayhem = parseBytes(account.data[0])![81] === 1;
+      mayhemCache.set(mint, mayhem);
+      if (mayhemCache.size > 2000) mayhemCache.delete(mayhemCache.keys().next().value!);
+      return mayhem;
+    } catch { /* coba RPC berikutnya */ }
+  }
+  errors.push("cek Mayhem: RPC gagal, pembelian ditunda");
+  return null;
+}
+
+/** Isi akun bonding curve yang sah, termasuk yang kurvanya sudah lulus. */
+function parseBytes(base64: unknown): Uint8Array | null {
+  if (typeof base64 !== "string") return null;
+  try {
+    const b = Uint8Array.from(atob(base64), (c) => c.charCodeAt(0));
+    return b.length >= 49 && new DataView(b.buffer).getBigUint64(0, true) === PUMP_CURVE_DISCRIMINATOR ? b : null;
+  } catch { return null; }
 }
 
 export async function earlyTick(e: Early, births: Birth[], env: any, errors: string[], now: number) {
@@ -158,7 +197,7 @@ export async function earlyTick(e: Early, births: Birth[], env: any, errors: str
 
   for (const w of watch.values()) {
     const c = curves.get(w.curve);
-    if (!c || c.complete) continue;
+    if (!c || c.complete || c.mayhem) continue;
     w.top = Math.max(w.top, c.vsol);
     const enter = (v: Variant) => {
       if (w.got.has(v) || e.open.filter((g) => g.v === v).length >= AWAL.maxOpen) return;

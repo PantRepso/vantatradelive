@@ -13,7 +13,7 @@ const HYPE = `<html><body><h1>How to buy</h1><p>${"join the community, tokenomic
 
 function world(html: string, state: { price: number; links?: boolean }) {
   const calls: string[] = [];
-  globalThis.fetch = (async (u: string) => {
+  globalThis.fetch = (async (u: string, init?: any) => {
     calls.push(u);
     if (u.startsWith("https://proyek.example")) return new Response(html);
     if (u.includes("tokens/v1")) return Response.json([{ baseToken: { address: MINT, symbol: "ZEC" }, priceUsd: String(state.price), liquidity: { usd: 40000 }, marketCap: 110000, dexId: "pumpswap",
@@ -24,6 +24,7 @@ function world(html: string, state: { price: number; links?: boolean }) {
     if (u.includes("rugcheck")) return Response.json({ risks: [], score_normalised: 5, lpLockedPct: 100 });
     if (u.includes("search?query=")) return Response.json([{ id: MINT, decimals: 6, holderCount: 700, audit: { mintAuthorityDisabled: true, freezeAuthorityDisabled: true, topHoldersPercentage: 15 } }]);
     if (u.includes("swap/v1/quote")) return Response.json({ inputMint: new URL(u).searchParams.get("inputMint"), outputMint: "So11111111111111111111111111111111111111112", inAmount: "1000000", outAmount: "1000000", priceImpactPct: "0.01", routePlan: [{}] });
+    if (u.includes("solana") && String(init?.body).includes("getMultipleAccounts")) return Response.json({ result: { value: [null] } });
     if (u.includes("solana")) return Response.json({ result: { value: { owner: "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA", data: { parsed: { info: { isInitialized: true, decimals: 6, mintAuthority: null, freezeAuthority: null } } } } } });
     return Response.json([]);
   }) as any;
@@ -56,7 +57,7 @@ describe("tautan proyek", () => {
   });
   it("tidak mengikuti pengalihan ke alamat lokal", async () => {
     const calls: string[] = [];
-    globalThis.fetch = (async (u: string) => { calls.push(u); return new Response(null, { status: 302, headers: { location: "https://127.0.0.1/" } }); }) as any;
+    globalThis.fetch = (async (u: string, init?: any) => { calls.push(u); return new Response(null, { status: 302, headers: { location: "https://127.0.0.1/" } }); }) as any;
     expect((await checkSite("https://a.example/")).kind).toBe("tidak bisa dinilai");
     expect(calls).toHaveLength(1);
   });
